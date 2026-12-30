@@ -106,6 +106,9 @@ opacity:0; visibility:hidden; pointer-events:none;
 <button onclick="quickCopy(5)">Γρήγορη 5</button>
 <button onclick="quickCopy(10)">Γρήγορη 10</button>
 <button onclick="clearMonth()">Σβήσιμο μήνα</button>
+<button id="saveBackupBtn" type="button">Αποθήκευση</button>
+<button id="restoreBackupBtn" type="button">Επαναφορά</button>
+<input id="backupFile" type="file" accept=".json,application/json" style="display:none">
 </div>
 
 <div id="weekdays" class="weekdays"></div>
@@ -229,6 +232,67 @@ for(let d=1; d<=last; d++){
 }
 localStorage.setItem(STORE,JSON.stringify(data))
 render()
+}
+
+// Αντίγραφο ασφαλείας ημερολογίου: αποθηκεύεται ως αρχείο στη συσκευή.
+function saveBackup(){
+  const backup={
+    app:"Ημερολόγιο Εξωτερικού Φρουρού",
+    type:"guard-calendar-backup",
+    version:1,
+    exportedAt:new Date().toISOString(),
+    data:data
+  };
+  const blob=new Blob([JSON.stringify(backup,null,2)],{type:"application/json"});
+  const url=URL.createObjectURL(blob);
+  const a=document.createElement("a");
+  const stamp=new Date().toISOString().slice(0,10);
+  a.href=url;
+  a.download=`imerologio-exoterikou-frourou-${stamp}.json`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),1500);
+  alert("Το αντίγραφο ασφαλείας δημιουργήθηκε. Φύλαξέ το στη συσκευή σου.");
+}
+
+function restoreBackup(file){
+  if(!file) return;
+  const reader=new FileReader();
+  reader.onload=()=>{
+    try{
+      const parsed=JSON.parse(String(reader.result||"{}"));
+      const incoming=parsed && parsed.type==="guard-calendar-backup" ? parsed.data : parsed;
+      if(!incoming || typeof incoming!=="object" || Array.isArray(incoming)) throw new Error("invalid");
+      const valid={};
+      Object.keys(incoming).forEach(k=>{
+        const entry=incoming[k];
+        if(/^\\d{4}-\\d{1,2}-\\d{1,2}$/.test(k) &&
+           entry && typeof entry==="object" && !Array.isArray(entry) &&
+           (entry.shift===undefined || ["","Α","Ρ","Ν","ΑΔ","Π","Π/Ν"].includes(entry.shift)) &&
+           (entry.note===undefined || typeof entry.note==="string")){
+          const [yy,mm,dd]=k.split("-").map(Number);
+          const date=new Date(yy,mm-1,dd);
+          if(date.getFullYear()===yy && date.getMonth()===mm-1 && date.getDate()===dd){
+            valid[k]={};
+            if(entry.shift) valid[k].shift=entry.shift;
+            if(entry.note) valid[k].note=entry.note;
+            if(!valid[k].shift && !valid[k].note) delete valid[k];
+          }
+        }
+      });
+      if(!Object.keys(valid).length) throw new Error("empty");
+      if(!confirm("Η επαναφορά θα αντικαταστήσει τις καταχωρίσεις των ίδιων ημερομηνιών με αυτές του αντιγράφου. Να συνεχίσω;")) return;
+      data={...data,...valid};
+      localStorage.setItem(STORE,JSON.stringify(data));
+      render();
+      alert("Η επαναφορά ολοκληρώθηκε. Οι βάρδιες και οι σημειώσεις εμφανίζονται ξανά στο ημερολόγιο.");
+    }catch(err){
+      alert("Δεν ήταν έγκυρο αντίγραφο ημερολογίου. Επίλεξε το αρχείο JSON που δημιουργήθηκε από το κουμπί «Αποθήκευση».");
+    }
+  };
+  reader.onerror=()=>alert("Δεν ήταν δυνατή η ανάγνωση του αρχείου.");
+  reader.readAsText(file);
 }
 
 function render(){
@@ -385,6 +449,15 @@ for(let d=1;d<=last;d++){
 localStorage.setItem(STORE,JSON.stringify(data))
 render()
 }
+
+document.getElementById("saveBackupBtn").addEventListener("click",saveBackup);
+document.getElementById("restoreBackupBtn").addEventListener("click",()=>{
+  document.getElementById("backupFile").click();
+});
+document.getElementById("backupFile").addEventListener("change",function(){
+  restoreBackup(this.files && this.files[0]);
+  this.value="";
+});
 
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", () => {
