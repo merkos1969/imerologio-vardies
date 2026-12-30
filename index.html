@@ -267,7 +267,7 @@ function restoreBackup(file){
       const valid={};
       Object.keys(incoming).forEach(k=>{
         const entry=incoming[k];
-        if(/^\\d{4}-\\d{1,2}-\\d{1,2}$/.test(k) &&
+        if(/^\d{4}-\d{1,2}-\d{1,2}$/.test(k) &&
            entry && typeof entry==="object" && !Array.isArray(entry) &&
            (entry.shift===undefined || ["","Α","Ρ","Ν","ΑΔ","Π","Π/Ν"].includes(entry.shift)) &&
            (entry.note===undefined || typeof entry.note==="string")){
